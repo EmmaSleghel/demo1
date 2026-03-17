@@ -1,103 +1,71 @@
 import streamlit as st
 import google.generativeai as genai
 import json
-import pandas as pd
 
-# Configurare pagină
-st.set_page_config(page_title="AI Job Matcher", page_icon="🎯", layout="centered")
+st.set_page_config(page_title="AI Job Matcher", page_icon="🎯")
 
-# Stil personalizat pentru bare și design
-st.markdown("""
-    <style>
-    .main { background-color: #f5f7f9; }
-    .stProgress > div > div > div > div { background-image: linear-gradient(to right, #ff4b4b, #29f566); }
-    </style>
-    """, unsafe_allow_html=True)
-
-# --- Sidebar pentru Configurare ---
 with st.sidebar:
-    st.title("Settings")
+    st.title("Configurare")
     api_key = st.text_input("Introdu Gemini API Key:", type="password")
     if api_key:
         genai.configure(api_key=api_key)
-    st.info("Obține un key gratuit de la Google AI Studio.")
 
-# --- Interfața Principală ---
 st.title("🎯 AI Job Match Analyzer")
-st.write("Verifică cât de bine te potrivești cu rolul dorit folosind AI.")
 
 col1, col2 = st.columns(2)
 with col1:
-    job_title = st.text_input("Job Title", placeholder="ex: Data Scientist")
-    company = st.text_input("Companie", placeholder="ex: Google")
+    job_title = st.text_input("Job Title", value="Analyst")
+    company = st.text_input("Companie", value="Google")
 with col2:
-    user_skills = st.text_area("Skill-urile tale (separate prin virgulă)", placeholder="Python, SQL, Management...")
+    user_skills = st.text_area("Skill-urile tale", value="python, sql, excel")
 
-job_description = st.text_area("Descrierea Jobului (opțional, pentru precizie mai mare)", height=150)
+job_description = st.text_area("Descrierea Jobului (opțional)")
 
 if st.button("Analizează Potrivirea"):
     if not api_key:
-        st.error("Te rog introdu cheia API în sidebar!")
-    elif not job_title or not user_skills:
-        st.warning("Te rog completează Job Title și Skill-urile tale.")
+        st.error("Introdu API Key în sidebar!")
     else:
         try:
-            model = genai.GenerativeModel('gemini-1.5-flash-latest')
+            # --- LOGICĂ DINAMICĂ DE SELECȚIE MODEL ---
+            available_models = [m.name for m in genai.list_models() if 'generateContent' in m.supported_generation_methods]
+            
+            # Încercăm să găsim cel mai bun model disponibil
+            target_model = None
+            for model_name in ['models/gemini-1.5-flash', 'models/gemini-1.5-pro', 'models/gemini-pro']:
+                if model_name in available_models:
+                    target_model = model_name
+                    break
+            
+            if not target_model:
+                target_model = available_models[0] # Fallback pe primul disponibil
+
+            model = genai.GenerativeModel(target_model)
             
             prompt = f"""
-            Analizează potrivirea dintre un candidat și un job.
-            Job: {job_title} la {company}
-            Skill-uri utilizator: {user_skills}
-            Descriere job: {job_description}
-
-            Returnează DOAR un obiect JSON valid cu următoarea structură:
+            Analizează potrivirea pentru {job_title} la {company}.
+            Skill-uri: {user_skills}.
+            Returnează strict JSON:
             {{
-                "match_score": (număr între 0 și 100),
-                "top_skills_required": ["skill1", "skill2", "skill3", "skill4", "skill5"],
-                "missing_skills": ["gap1", "gap2", "gap3"],
-                "brief_analysis": "o scurtă explicație de 2 propoziții"
+                "match_score": 85,
+                "top_skills_required": ["Python", "Analiză Date"],
+                "missing_skills": ["Tableau"],
+                "brief_analysis": "O analiză scurtă."
             }}
             """
             
-            with st.spinner('Gemini analizează datele...'):
-                response = model.generate_content(prompt)
-                # Curățare răspuns pentru a asigura formatul JSON
-                clean_json = response.text.replace('```json', '').replace('```', '').strip()
-                data = json.loads(clean_json)
+            response = model.generate_content(prompt)
+            # Curățare text pentru JSON
+            res_text = response.text.strip().replace('```json', '').replace('```', '')
+            data = json.loads(res_text)
 
-            # --- Afișare Rezultate ---
-            st.divider()
+            # --- AFIȘARE ---
+            st.metric("Scor de Match", f"{data['match_score']}%")
+            st.progress(data['match_score'] / 100)
             
-            # Scor circular/bară
-            score = data['match_score']
-            st.subheader(f"Scor de Match: {score}%")
-            st.progress(score / 100)
-            
-            if score >= 70:
-                st.success("Potrivire excelentă!")
-            elif score >= 40:
-                st.warning("Potrivire medie. Mai ai puțin de lucrat la skill-uri.")
-            else:
-                st.error("Potrivire scăzută pentru acest rol.")
-
-            # Top Skills și Gaps
             c1, c2 = st.columns(2)
-            
-            with c1:
-                st.write("### ✅ Top 5 Skill-uri Cerute")
-                for s in data['top_skills_required']:
-                    st.write(f"- {s}")
-            
-            with c2:
-                st.write("### 🚩 Gap-uri identificate")
-                for g in data['missing_skills']:
-                    st.write(f" :red[{g}]")
-
-            st.info(f"**Analiza AI:** {data['brief_analysis']}")
+            c1.success("### Skill-uri Cerute\n" + "\n".join([f"- {s}" for s in data['top_skills_required']]))
+            c2.warning("### Gap-uri\n" + "\n".join([f"- {s}" for s in data['missing_skills']]))
 
         except Exception as e:
-            st.error(f"A apărut o eroare: {e}")
-
-# Footer
-st.markdown("---")
-st.caption("Creat cu Streamlit & Google Gemini API")
+            st.error(f"Eroare detectată: {e}")
+            st.info("Sfat: Verifică dacă API Key-ul este valid și dacă ai făcut 'pip install -U google-generativeai'.")
