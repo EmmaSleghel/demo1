@@ -42,7 +42,7 @@ if st.button("Analizează Potrivirea"):
         st.warning("Te rog completează Job Title și Skill-urile tale.")
     else:
         try:
-            model = genai.GenerativeModel('gemini-1.5-flash')
+            model = genai.GenerativeModel('gemini-1.5-flash-latest')
             
             prompt = f"""
             Analizează potrivirea dintre un candidat și un job.
