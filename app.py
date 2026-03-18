@@ -36,8 +36,7 @@ if st.button("Analizează Potrivirea"):
     else:
         try:
             genai.configure(api_key=api_key)
-            model = genai.GenerativeModel('gemini-1.5-flash')
-
+            model = genai.GenerativeModel('models/gemini-1.5-flash')
             prompt = f"""
             Ești un expert în recrutare. Analizează potrivirea dintre acest candidat și jobul descris.
             
